@@ -5,11 +5,99 @@ const createForm = document.querySelector<HTMLFormElement>("#create-watch-form")
 const createSubmitBtn = document.querySelector<HTMLButtonElement>("#create-submit-btn");
 const createFeedback = document.querySelector<HTMLParagraphElement>("#create-feedback");
 
+const priceStepper = document.querySelector<HTMLDivElement>("#price-stepper");
+const priceTrigger = document.querySelector<HTMLButtonElement>("#price-trigger");
+const priceControls = document.querySelector<HTMLDivElement>("#price-stepper-controls");
+const priceMinusBtn = document.querySelector<HTMLButtonElement>("#price-minus");
+const pricePlusBtn = document.querySelector<HTMLButtonElement>("#price-plus");
+const priceInput = document.querySelector<HTMLInputElement>("#watch-target");
+
 const lookupForm = document.querySelector<HTMLFormElement>("#lookup-form");
 const lookupEmailInput = document.querySelector<HTMLInputElement>("#lookup-email");
 const lookupSubmitBtn = document.querySelector<HTMLButtonElement>("#lookup-submit-btn");
 const lookupFeedback = document.querySelector<HTMLParagraphElement>("#lookup-feedback");
 const watchesContainer = document.querySelector<HTMLDivElement>("#watches-container");
+
+const PRICE_STEP = 50;
+const MIN_PRICE = 1;
+
+function setStepperExpanded(expanded: boolean): void {
+  if (!priceStepper || !priceTrigger || !priceControls || !priceMinusBtn || !pricePlusBtn || !priceInput) {
+    return;
+  }
+
+  priceStepper.dataset.expanded = expanded ? "true" : "false";
+  priceTrigger.setAttribute("aria-expanded", expanded ? "true" : "false");
+  priceControls.setAttribute("aria-hidden", expanded ? "false" : "true");
+
+  const tabValue = expanded ? "0" : "-1";
+  priceMinusBtn.tabIndex = Number(tabValue);
+  pricePlusBtn.tabIndex = Number(tabValue);
+  priceInput.tabIndex = Number(tabValue);
+  priceTrigger.tabIndex = expanded ? -1 : 0;
+  priceInput.required = expanded;
+
+  if (expanded) {
+    syncMinusDisabled();
+  }
+}
+
+function syncMinusDisabled(): void {
+  if (!priceMinusBtn || !priceInput) return;
+  const raw = priceInput.value.trim();
+  if (raw === "") {
+    priceMinusBtn.disabled = false;
+    return;
+  }
+  const current = Number(raw);
+  priceMinusBtn.disabled = Number.isFinite(current) && current <= MIN_PRICE;
+}
+
+function stepTargetPrice(delta: number): void {
+  if (!priceInput) return;
+  const raw = priceInput.value.trim();
+  const current = raw === "" ? 0 : Number(raw);
+  const base = Number.isFinite(current) ? current : 0;
+  const next = Math.max(MIN_PRICE, base + delta);
+
+  priceInput.value = String(next);
+  syncMinusDisabled();
+
+  const rollClass = delta >= 0 ? "is-rolling-up" : "is-rolling-down";
+  priceInput.classList.remove("is-rolling-up", "is-rolling-down");
+  void priceInput.offsetWidth;
+  priceInput.classList.add(rollClass);
+}
+
+priceTrigger?.addEventListener("click", () => {
+  setStepperExpanded(true);
+  priceInput?.focus();
+});
+
+priceMinusBtn?.addEventListener("click", () => {
+  stepTargetPrice(-PRICE_STEP);
+});
+
+pricePlusBtn?.addEventListener("click", () => {
+  stepTargetPrice(PRICE_STEP);
+});
+
+priceInput?.addEventListener("input", () => {
+  syncMinusDisabled();
+});
+
+priceInput?.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    stepTargetPrice(PRICE_STEP);
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    stepTargetPrice(-PRICE_STEP);
+  } else if (event.key === "Escape" && priceInput.value.trim() === "") {
+    setStepperExpanded(false);
+    priceTrigger?.focus();
+  }
+});
 
 function setFeedback(
   element: HTMLParagraphElement | null,
@@ -115,14 +203,25 @@ createForm?.addEventListener("submit", async (event) => {
   const formData = new FormData(createForm);
   const email = String(formData.get("email") ?? "").trim();
   const productUrl = String(formData.get("product_url") ?? "").trim();
-  const targetPrice = Number(formData.get("target_price"));
+  const rawTarget = String(formData.get("target_price") ?? "").trim();
+  const targetPrice = Number(rawTarget);
 
-  if (!email || !productUrl || !Number.isFinite(targetPrice) || targetPrice <= 0) {
-    setFeedback(createFeedback, "Please enter a valid email, URL, and target price.", "error");
+  if (rawTarget === "" || !Number.isFinite(targetPrice) || targetPrice < MIN_PRICE) {
+    setStepperExpanded(true);
+    priceInput?.focus();
+    setFeedback(createFeedback, "Please enter a target price of at least ₹1.", "error");
+    return;
+  }
+
+  if (!email || !productUrl) {
+    setFeedback(createFeedback, "Please enter a valid email and product URL.", "error");
     return;
   }
 
   createSubmitBtn.disabled = true;
+  createSubmitBtn.classList.remove("btn-success");
+  createSubmitBtn.classList.add("btn-loading");
+  createSubmitBtn.textContent = "Saving...";
   setFeedback(createFeedback, "Saving watch...");
 
   try {
@@ -133,6 +232,15 @@ createForm?.addEventListener("submit", async (event) => {
     });
     setFeedback(createFeedback, "Watch created!", "success");
     createForm.reset();
+    setStepperExpanded(false);
+
+    createSubmitBtn.classList.remove("btn-loading");
+    createSubmitBtn.classList.add("btn-success");
+    createSubmitBtn.textContent = "Watching \u2713";
+    window.setTimeout(() => {
+      createSubmitBtn.classList.remove("btn-success");
+      createSubmitBtn.textContent = "Start Watching";
+    }, 1100);
 
     if (lookupEmailInput) {
       lookupEmailInput.value = email;
@@ -141,6 +249,8 @@ createForm?.addEventListener("submit", async (event) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not create watch.";
     setFeedback(createFeedback, message, "error");
+    createSubmitBtn.classList.remove("btn-loading");
+    createSubmitBtn.textContent = "Start Watching";
   } finally {
     createSubmitBtn.disabled = false;
   }
