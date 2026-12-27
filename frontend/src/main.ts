@@ -23,8 +23,10 @@ function setFeedback(
   if (kind === "error") element.classList.add("is-error");
 }
 
-function formatPrice(value: number | null, currency = "INR"): string {
-  if (value === null || Number.isNaN(value)) return "Not checked yet";
+function formatPrice(value: number | null | undefined, currency = "INR"): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "Not checked yet";
+  }
   return `${currency} ${value.toFixed(2)}`;
 }
 
@@ -51,18 +53,19 @@ function renderWatches(watches: Watch[]): void {
     title.className = "watch-title";
     title.textContent = watch.title || "Untitled product";
 
+    const status = watch.status || "watching";
     const badge = document.createElement("span");
-    badge.className = `badge badge-${watch.status}`;
-    badge.textContent = watch.status;
+    badge.className = `badge badge-${status}`;
+    badge.textContent = status;
 
     top.append(title, badge);
 
     const urlLink = document.createElement("a");
     urlLink.className = "watch-url";
-    urlLink.href = watch.product_url;
+    urlLink.href = watch.product_url || "#";
     urlLink.target = "_blank";
     urlLink.rel = "noopener noreferrer";
-    urlLink.textContent = watch.product_url;
+    urlLink.textContent = watch.product_url || "No URL";
 
     const meta = document.createElement("div");
     meta.className = "watch-meta";
