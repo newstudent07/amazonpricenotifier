@@ -6,7 +6,7 @@ export interface Watch {
   product_url: string;
   store?: string;
   title: string | null;
-  target_price: number;
+  target_price?: number | null;
   currency?: string;
   last_price: number | null;
   status: WatchStatus;
@@ -17,7 +17,6 @@ export interface Watch {
 export interface CreateWatchInput {
   email: string;
   product_url: string;
-  target_price: number;
 }
 
 interface ApiErrorBody {

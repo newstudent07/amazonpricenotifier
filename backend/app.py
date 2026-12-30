@@ -25,12 +25,14 @@ def list_watches():
 @app.post("/api/watches")
 def add_watch():
     data = request.get_json() or {}
+    raw_target = data.get("target_price")
+    target_price = float(raw_target) if raw_target is not None else None
     watch = {
         "id": len(watches) + 1,
         "email": data["email"],
         "product_url": data.get("product_url", ""),
         "title": None,
-        "target_price": float(data["target_price"]),
+        "target_price": target_price,
         "currency": "INR",
         "last_price": None,
         "status": "watching",
@@ -43,7 +45,12 @@ def add_watch():
 @app.get("/api/check")
 def check():
     price = get_price()
-    reached = [w for w in watches if price <= w["target_price"]]
+    reached = [
+        w
+        for w in watches
+        if (w["target_price"] is not None and price <= w["target_price"])
+        or (w["last_price"] is not None and price < w["last_price"])
+    ]
     return jsonify(current_price=price, reached=reached)
 
 
